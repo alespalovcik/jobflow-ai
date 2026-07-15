@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { createClient } from "@supabase/supabase-js";
+import { useEffect, useState } from "react";
+import { createClient, type User } from "@supabase/supabase-js";
 
 type ModalType = "login" | "signup" | "demo" | null;
 
@@ -10,21 +10,66 @@ const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!
 );
 
+function GoogleIcon() {
+  return (
+    <svg viewBox="0 0 48 48" className="h-6 w-6" aria-hidden="true">
+      <path
+        fill="#FFC107"
+        d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3 0 5.8 1.1 7.9 3l5.7-5.7A20 20 0 1 0 44 24c0-1.2-.1-2.4-.4-3.5Z"
+      />
+      <path
+        fill="#FF3D00"
+        d="m6.3 14.7 6.6 4.8A12 12 0 0 1 24 12c3 0 5.8 1.1 7.9 3l5.7-5.7A20 20 0 0 0 6.3 14.7Z"
+      />
+      <path
+        fill="#4CAF50"
+        d="M24 44c5.1 0 9.8-2 13.3-5.2l-6.1-5A12 12 0 0 1 12.9 28.4l-6.5 5A20 20 0 0 0 24 44Z"
+      />
+      <path
+        fill="#1976D2"
+        d="M43.6 20.5H42V20H24v8h11.3a12 12 0 0 1-4.1 5.8l6.1 5C41.2 35.2 44 30 44 24c0-1.2-.1-2.4-.4-3.5Z"
+      />
+    </svg>
+  );
+}
+
 export default function Home() {
   const [modal, setModal] = useState<ModalType>(null);
-  const [sent, setSent] = useState(false);
-  const [authError, setAuthError] = useState("");
+  const [user, setUser] = useState<User | null>(null);
+  const [checkingSession, setCheckingSession] = useState(true);
   const [loading, setLoading] = useState(false);
+  const [authError, setAuthError] = useState("");
+  const [demoSent, setDemoSent] = useState(false);
+
+  useEffect(() => {
+    async function loadSession() {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+
+      setUser(session?.user ?? null);
+      setCheckingSession(false);
+    }
+
+    loadSession();
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null);
+      setCheckingSession(false);
+      setLoading(false);
+      setModal(null);
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
 
   function closeModal() {
     setModal(null);
-    setSent(false);
+    setLoading(false);
     setAuthError("");
-  }
-
-  function handleDemoSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setSent(true);
+    setDemoSent(false);
   }
 
   async function signInWithGoogle() {
@@ -44,20 +89,195 @@ export default function Home() {
     }
   }
 
+  async function signOut() {
+    await supabase.auth.signOut();
+    setUser(null);
+  }
+
+  function handleDemoSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setDemoSent(true);
+  }
+
+  if (checkingSession) {
+    return (
+      <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-sky-100 via-white to-blue-100">
+        <div className="rounded-2xl bg-white px-7 py-5 font-semibold shadow-lg">
+          Načítám JobFlow AI…
+        </div>
+      </main>
+    );
+  }
+
+  if (user) {
+    const displayName =
+      user.user_metadata?.full_name ||
+      user.user_metadata?.name ||
+      user.email?.split("@")[0] ||
+      "uživateli";
+
+    return (
+      <main className="min-h-screen bg-[#edf7ff] text-slate-900">
+        <header className="border-b border-white bg-white/80 backdrop-blur-xl">
+          <div className="mx-auto flex max-w-7xl items-center justify-between px-5 py-4">
+            <div>
+              <div className="text-xl font-extrabold">JobFlow AI</div>
+              <div className="text-xs text-slate-500">
+                AI recruitment workspace
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3">
+              {user.user_metadata?.avatar_url && (
+                <img
+                  src={user.user_metadata.avatar_url}
+                  alt="Profil"
+                  className="h-10 w-10 rounded-full shadow"
+                />
+              )}
+
+              <button
+                type="button"
+                onClick={signOut}
+                className="rounded-xl border bg-white px-4 py-2 text-sm font-semibold hover:bg-slate-50"
+              >
+                Odhlásit
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <div className="mx-auto grid max-w-7xl gap-6 px-5 py-7 lg:grid-cols-[240px_1fr]">
+          <aside className="hidden rounded-3xl bg-white p-4 shadow-sm lg:block">
+            <nav className="space-y-2">
+              {[
+                ["Přehled", "⌂"],
+                ["Kandidáti", "👥"],
+                ["Konverzace", "💬"],
+                ["Pohovory", "📅"],
+                ["Pracovní pozice", "💼"],
+                ["Nastavení", "⚙️"],
+              ].map(([label, icon], index) => (
+                <button
+                  key={label}
+                  type="button"
+                  className={`flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left font-semibold ${
+                    index === 0
+                      ? "bg-blue-600 text-white"
+                      : "text-slate-600 hover:bg-slate-100"
+                  }`}
+                >
+                  <span>{icon}</span>
+                  <span>{label}</span>
+                </button>
+              ))}
+            </nav>
+          </aside>
+
+          <section>
+            <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+              <div>
+                <p className="text-sm font-semibold text-blue-600">
+                  Dobrý den
+                </p>
+
+                <h1 className="mt-1 text-3xl font-extrabold sm:text-4xl">
+                  Vítej, {displayName}
+                </h1>
+
+                <p className="mt-2 text-slate-600">
+                  Tady budeš řídit svého AI personalistu.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                className="rounded-2xl bg-blue-600 px-6 py-3 font-bold text-white shadow-lg shadow-blue-200 hover:bg-blue-700"
+              >
+                + Nová pozice
+              </button>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {[
+                ["Noví kandidáti", "0", "👥"],
+                ["AI konverzace", "0", "💬"],
+                ["Pohovory", "0", "📅"],
+                ["Ušetřený čas", "0 h", "⏱️"],
+              ].map(([label, value, icon]) => (
+                <article
+                  key={label}
+                  className="rounded-3xl bg-white p-5 shadow-sm"
+                >
+                  <div className="flex items-center justify-between">
+                    <span className="text-2xl">{icon}</span>
+                    <span className="rounded-full bg-green-100 px-3 py-1 text-xs font-bold text-green-700">
+                      Aktivní
+                    </span>
+                  </div>
+
+                  <div className="mt-6 text-3xl font-extrabold">{value}</div>
+                  <div className="mt-1 text-sm text-slate-500">{label}</div>
+                </article>
+              ))}
+            </div>
+
+            <div className="mt-6 grid gap-6 xl:grid-cols-[1.5fr_1fr]">
+              <article className="rounded-3xl bg-white p-6 shadow-sm">
+                <h2 className="text-xl font-bold">Poslední kandidáti</h2>
+                <p className="mt-1 text-sm text-slate-500">
+                  Nové reakce na pracovní pozice
+                </p>
+
+                <div className="mt-8 rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-5 py-12 text-center">
+                  <div className="text-4xl">👤</div>
+                  <h3 className="mt-4 font-bold">Zatím žádní kandidáti</h3>
+                  <p className="mt-2 text-sm text-slate-500">
+                    Po spuštění AI asistenta se objeví tady.
+                  </p>
+                </div>
+              </article>
+
+              <article className="rounded-3xl bg-gradient-to-br from-blue-600 to-cyan-500 p-6 text-white shadow-lg shadow-blue-200">
+                <div className="text-sm font-semibold text-blue-100">
+                  Stav AI zaměstnance
+                </div>
+
+                <h2 className="mt-3 text-2xl font-extrabold">
+                  Připraven k nastavení
+                </h2>
+
+                <p className="mt-3 text-sm leading-6 text-blue-50">
+                  Další krok bude vytvoření první pracovní pozice a spuštění
+                  náborového bota.
+                </p>
+
+                <button
+                  type="button"
+                  className="mt-8 w-full rounded-2xl bg-white px-5 py-3 font-bold text-blue-700 hover:bg-blue-50"
+                >
+                  Nastavit AI personalistu
+                </button>
+              </article>
+            </div>
+          </section>
+        </div>
+      </main>
+    );
+  }
+
   return (
     <main className="min-h-screen bg-gradient-to-br from-sky-100 via-white to-blue-100 text-slate-900">
       <nav className="mx-auto flex max-w-6xl items-center justify-between px-6 py-6">
-        <div className="text-xl font-bold">JobFlow AI</div>
+        <div className="text-xl font-extrabold">JobFlow AI</div>
 
         <div className="hidden gap-8 md:flex">
           <a href="#funkce" className="hover:text-blue-600">
             Funkce
           </a>
-
           <a href="#jak" className="hover:text-blue-600">
             Jak to funguje
           </a>
-
           <a href="#cenik" className="hover:text-blue-600">
             Ceník
           </a>
@@ -73,11 +293,11 @@ export default function Home() {
       </nav>
 
       <section className="mx-auto flex max-w-5xl flex-col items-center px-6 py-24 text-center">
-        <div className="mb-6 rounded-full border bg-white px-4 py-2 text-sm">
+        <div className="mb-6 rounded-full border border-white bg-white/80 px-4 py-2 text-sm shadow-sm">
           Nová generace AI náboru
         </div>
 
-        <h1 className="max-w-4xl text-5xl font-bold tracking-tight md:text-7xl">
+        <h1 className="max-w-4xl text-5xl font-extrabold tracking-tight md:text-7xl">
           AI personalista pro náborové agentury
         </h1>
 
@@ -90,7 +310,7 @@ export default function Home() {
           <button
             type="button"
             onClick={() => setModal("signup")}
-            className="rounded-xl bg-blue-600 px-7 py-4 font-semibold text-white hover:bg-blue-700"
+            className="rounded-xl bg-blue-600 px-7 py-4 font-semibold text-white shadow-lg shadow-blue-200 hover:bg-blue-700"
           >
             Vyzkoušet zdarma →
           </button>
@@ -98,7 +318,7 @@ export default function Home() {
           <button
             type="button"
             onClick={() => setModal("demo")}
-            className="rounded-xl border bg-white px-7 py-4 font-semibold hover:bg-slate-50"
+            className="rounded-xl border border-slate-300 bg-white px-7 py-4 font-semibold hover:bg-slate-50"
           >
             Domluvit ukázku
           </button>
@@ -115,30 +335,23 @@ export default function Home() {
         id="funkce"
         className="mx-auto grid max-w-6xl gap-6 px-6 pb-24 md:grid-cols-3"
       >
-        <div className="rounded-3xl bg-white p-7 shadow-lg">
-          <h2 className="text-xl font-bold">Automatické odpovědi</h2>
-          <p className="mt-3 text-slate-600">
-            AI reaguje uchazečům během několika sekund.
-          </p>
-        </div>
-
-        <div className="rounded-3xl bg-white p-7 shadow-lg">
-          <h2 className="text-xl font-bold">Domlouvání pohovorů</h2>
-          <p className="mt-3 text-slate-600">
-            Najde vhodný termín a zapíše ho do kalendáře.
-          </p>
-        </div>
-
-        <div className="rounded-3xl bg-white p-7 shadow-lg">
-          <h2 className="text-xl font-bold">Přehledný dashboard</h2>
-          <p className="mt-3 text-slate-600">
-            Kandidáti a konverzace na jednom místě.
-          </p>
-        </div>
+        {[
+          ["Automatické odpovědi", "AI reaguje uchazečům během několika sekund."],
+          ["Domlouvání pohovorů", "Najde vhodný termín a zapíše ho do kalendáře."],
+          ["Přehledný dashboard", "Kandidáti a konverzace na jednom místě."],
+        ].map(([title, description]) => (
+          <article
+            key={title}
+            className="rounded-3xl border border-white bg-white/80 p-7 shadow-lg"
+          >
+            <h2 className="text-xl font-bold">{title}</h2>
+            <p className="mt-3 text-slate-600">{description}</p>
+          </article>
+        ))}
       </section>
 
       {modal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 px-4 backdrop-blur-sm">
           <div className="w-full max-w-md rounded-3xl bg-white p-7 shadow-2xl">
             <div className="flex items-center justify-between">
               <h2 className="text-2xl font-bold">
@@ -167,8 +380,9 @@ export default function Home() {
                   type="button"
                   onClick={signInWithGoogle}
                   disabled={loading}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-5 py-3 font-semibold hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+                  className="flex w-full items-center justify-center gap-3 rounded-xl border border-slate-300 bg-white px-5 py-3 font-semibold shadow-sm hover:bg-slate-50 disabled:opacity-60"
                 >
+                  <GoogleIcon />
                   {loading ? "Přesměrovávám…" : "Pokračovat přes Google"}
                 </button>
 
@@ -181,15 +395,12 @@ export default function Home() {
             )}
 
             {modal === "demo" &&
-              (sent ? (
+              (demoSent ? (
                 <div className="mt-6 rounded-2xl bg-green-100 p-4 font-semibold text-green-800">
                   Hotovo. Formulář byl odeslán.
                 </div>
               ) : (
-                <form
-                  onSubmit={handleDemoSubmit}
-                  className="mt-6 space-y-4"
-                >
+                <form onSubmit={handleDemoSubmit} className="mt-6 space-y-4">
                   <input
                     type="email"
                     required
